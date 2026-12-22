@@ -34,6 +34,8 @@ Relative_binning_class/
 
 ACF_noise_and_covariance_matrix_data/
     Compute_x_and_y.py       # Generates GS vectors (x, y) from a PSD
+    cepstral_x.py            # Fast x for long segments, with checks
+    test_cepstral_x.py       # Checks of cepstral_x.py
     x_and_y_2_sec.pkl        # Pre-computed GS vectors (aLIGO O4 / AdV, 2 s)
     Noise.py
 
@@ -127,6 +129,20 @@ The file `ACF_noise_and_covariance_matrix_data/x_and_y_2_sec.pkl` contains GS ve
 cd ACF_noise_and_covariance_matrix_data
 uv run python Compute_x_and_y.py
 ```
+
+---
+
+## Inverse covariance for long segments
+
+`ACF_noise_and_covariance_matrix_data/Compute_x_and_y.py` computes the Gohberg-Semencul vectors `x` and `y` used by the likelihood classes. The `method` setting chooses how:
+
+- `"toeplitz"`: exact, uses `scipy.linalg.solve_toeplitz`. Its cost grows as N²: 75 ms for 2 s, 20 s for 32 s, about 5 min for 128 s.
+- `"cepstral"`: computes `x` from the PSD with three FFTs (`cepstral_x.py`), in about 0.1 s for any segment length. It is exact only for an infinitely long segment, so each result is checked (no zeros outside the unit circle, GS residual ≤ 1e-4). If a check fails, the script falls back to the exact `"toeplitz"` result.
+- `"auto"` (default): uses `"toeplitz"` below 32 s and `"cepstral"` from 32 s on (BNS-length segments).
+
+The cepstral method needs a smooth PSD. Pass PSD files through `psd_files`, and they are conditioned with `cepstral_x.condition_psd`: a cubic spline in ln S, a constant continuation below `f_min`, and a running mean of ln S over `smooth_hz` (0.25 Hz). Without this conditioning, bilby's linear interpolation and the `max(psd)` fill below 20 Hz make the cepstral `x` fail its checks on real PSDs at every segment length tested (2 to 512 s). The smoothing broadens spectral lines. To draw injection noise from the same conditioned PSD, use `Noise.noise_realisation_from_conditioned_psd`.
+
+Run the checks with `python test_cepstral_x.py` from `ACF_noise_and_covariance_matrix_data/`.
 
 ---
 
