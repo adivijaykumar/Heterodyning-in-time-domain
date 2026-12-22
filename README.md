@@ -57,6 +57,7 @@ tests/
     test_math.py             # Unit tests (no LAL): GS math, binning geometry
     test_likelihood.py       # Integration tests: full likelihood end-to-end
     test_GS_product.py       # Unit tests (no LAL) of GS_product.py
+    regression_*.py          # Comparison with a reference commit, and accuracy of cepstral_x.py
     conftest.py              # Sets DYLD_LIBRARY_PATH for lal shared libs
 ```
 
@@ -160,7 +161,7 @@ Run the checks with `python tests/test_GS_product.py`.
 
 ```bash
 # Unit tests only (no LAL required)
-uv run --group test pytest tests/test_math.py -v
+uv run --group test pytest tests/test_math.py tests/test_GS_product.py -v
 
 # Full integration tests (requires lalsuite build)
 uv run --group test-integration pytest tests/test_likelihood.py -v
@@ -169,7 +170,9 @@ uv run --group test-integration pytest tests/test_likelihood.py -v
 uv run --group test-integration pytest tests/ -v
 ```
 
-107 tests total: 37 unit tests covering GS math and binning geometry, and 70 integration tests covering both exact and relative-binning likelihoods in H1-frame and geocentric-frame configurations.
+118 tests total: 48 unit tests covering GS math, the C⁻¹ products and binning geometry, and 70 integration tests covering both exact and relative-binning likelihoods in H1-frame and geocentric-frame configurations.
+
+`tests/regression_*.py` compare this version with a reference commit (`REFERENCE` in `tests/reference.py`), and test the accuracy of the cepstral `x`. They take minutes, so pytest does not collect them: run them with `python`, as described at the top of each file.
 
 ---
 
