@@ -28,8 +28,9 @@ class GohbergSemenculProduct:
     def __init__(self, x, y):
         self.x = x
         self.y = y
-        x = np.asarray_chkfinite(x, dtype=float)
-        y = np.asarray_chkfinite(y, dtype=float)
+        # Copies, to notice if x or y is modified in place later
+        x = self._x_values = np.array(x, dtype=float)
+        y = self._y_values = np.array(y, dtype=float)
         if x.ndim != 1 or x.shape != y.shape:
             raise ValueError("x and y must be 1D arrays of the same length")
         self.N = len(x)
@@ -39,11 +40,19 @@ class GohbergSemenculProduct:
         self.x_spectrum = sfft.rfft(x, self.n_fft)
         self.z_spectrum = sfft.rfft(np.concatenate(([0.0], y[:-1])), self.n_fft)
 
+    def is_up_to_date(self):
+        """False if x or y was modified in place since the spectra were computed."""
+        return np.array_equal(self.x, self._x_values) and np.array_equal(
+            self.y, self._y_values
+        )
+
     def _check(self, v):
-        v = np.asarray_chkfinite(v)
-        if v.shape[0] != self.N:
+        """v in double precision. NaN and infinity are allowed, and give NaN results."""
+        v = np.asarray(v)
+        v = v.astype(complex if np.iscomplexobj(v) else float, copy=False)
+        if v.ndim > 2 or v.shape[0] != self.N:
             raise ValueError(
-                f"vector has {v.shape[0]} samples, but x and y have {self.N}"
+                f"expected shape ({self.N},) or ({self.N}, K) to match x and y, not {v.shape}"
             )
         return v
 
@@ -87,8 +96,7 @@ class GohbergSemenculProduct:
 class GohbergSemenculProductCache:
     """
     Keeps one GohbergSemenculProduct for each (x, y) pair, so that the spectra are computed once per detector.
-    A pair is recognised by the array objects, not their values: assign new arrays to change x or y, do not modify
-    them in place.
+    They are computed again if x or y is replaced or modified in place.
     """
 
     max_size = 8
@@ -97,9 +105,12 @@ class GohbergSemenculProductCache:
         self._products = []
 
     def _get(self, x, y):
-        for product in self._products:
+        for i, product in enumerate(self._products):
             if product.x is x and product.y is y:
-                return product
+                if product.is_up_to_date():
+                    return product
+                del self._products[i]
+                break
         product = GohbergSemenculProduct(x, y)
         self._products = self._products[-(self.max_size - 1) :] + [product]
         return product

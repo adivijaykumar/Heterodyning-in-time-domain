@@ -150,7 +150,7 @@ Run the checks with `python test_cepstral_x.py` from `ACF_noise_and_covariance_m
 
 ## Products with the inverse covariance
 
-`Relative_binning_class/GS_product.py` computes C⁻¹v and hᵀC⁻¹h from `x` and `y` for all likelihood classes, through `base.py`. It keeps the FFTs of `x` and `y` for each detector, so C⁻¹v takes 6 FFTs and hᵀC⁻¹h takes 3. The results equal those of the same formula written with `scipy.linalg.matmul_toeplitz` to rounding error. To change `x` or `y` of an existing likelihood, assign new arrays instead of modifying them in place.
+`Relative_binning_class/GS_product.py` computes C⁻¹v and hᵀC⁻¹h from `x` and `y` for all likelihood classes, through `base.py`. It keeps the FFTs of `x` and `y` for each detector, so C⁻¹v takes 6 FFTs and hᵀC⁻¹h takes 3. The results equal those of the same formula written with `scipy.linalg.matmul_toeplitz` to rounding error.
 
 Run the checks with `python tests/test_GS_product.py`.
 

@@ -129,17 +129,48 @@ def test_cache_can_be_pickled():
     assert_close(cache2.C_inv_times(x2, y2, v), expected)
 
 
-def test_rejects_bad_input():
+def test_cache_notices_changes_in_place():
+    x, _, _ = x_and_y(300)
+    y = x[::-1]  # a view of x, as made by Compute_x_and_y.py
+    v = np.arange(300.0)
+    cache = GohbergSemenculProductCache()
+    cache.C_inv_times(x, y, v)
+    x[4] *= 1.5
+    expected = matmul_toeplitz_product(x, y, v)
+    assert_close(cache.C_inv_times(x, y, v), expected)
+    assert_close(cache.inner_product(x, y, v, v), v @ expected)
+    assert len(cache._products) == 1
+
+
+def test_single_precision_input_is_computed_in_double_precision():
+    rng = np.random.default_rng(6)
+    x, y, _ = x_and_y(500)
+    cache = GohbergSemenculProductCache()
+    real = (1e-23 * rng.normal(size=500)).astype(np.float32)
+    for v in (real, (real + 1j * real[::-1]).astype(np.complex64)):
+        expected = matmul_toeplitz_product(x, y, v)
+        assert_close(cache.C_inv_times(x, y, v), expected)
+    assert_close(cache.inner_product(x, y, real, real), real @ matmul_toeplitz_product(x, y, real))
+
+
+def test_nan_gives_nan():
+    # As with matmul_toeplitz: a NaN waveform must give a NaN likelihood, not stop the sampler with an exception
+    x, y, _ = x_and_y(100)
+    cache = GohbergSemenculProductCache()
+    for value in (np.nan, np.inf):
+        bad = np.ones(100)
+        bad[3] = value
+        assert np.all(np.isnan(cache.C_inv_times(x, y, bad)))
+        assert np.isnan(cache.inner_product(x, y, bad, bad))
+
+
+def test_rejects_wrong_shapes():
     x, y, _ = x_and_y(100)
     product = GohbergSemenculProduct(x, y)
-    bad = np.ones(100)
-    bad[3] = np.nan
     for function in (product.C_inv_times, product.h_C_inv_h):
-        assert raises_value_error(function, bad)
-        assert raises_value_error(function, np.ones(99))
-        assert raises_value_error(function, np.ones(101))
+        for shape in (99, 101, (100, 2, 2)):
+            assert raises_value_error(function, np.ones(shape))
     assert raises_value_error(GohbergSemenculProduct, x, y[:-1])
-    assert raises_value_error(GohbergSemenculProduct, bad, y)
 
 
 if __name__ == "__main__":
