@@ -25,6 +25,7 @@ The binning strategy, including bin placement criteria, is described in [arXiv:1
 ```
 Relative_binning_class/
     base.py                  # Shared base class (GS solver, binning, SNR)
+    GS_product.py            # C⁻¹ products with stored FFTs, used by base.py
     exact.py                 # Exact time-domain likelihood
     relative_binning.py      # Relative-binning likelihood (22 mode)
     Exact_H1_frame.py        # Backward-compatible alias
@@ -55,6 +56,7 @@ scripts/
 tests/
     test_math.py             # Unit tests (no LAL): GS math, binning geometry
     test_likelihood.py       # Integration tests: full likelihood end-to-end
+    test_GS_product.py       # Unit tests (no LAL) of GS_product.py
     conftest.py              # Sets DYLD_LIBRARY_PATH for lal shared libs
 ```
 
@@ -143,6 +145,14 @@ uv run python Compute_x_and_y.py
 The cepstral method needs a smooth PSD. Pass PSD files through `psd_files`, and they are conditioned with `cepstral_x.condition_psd`: a cubic spline in ln S, a constant continuation below `f_min`, and a running mean of ln S over `smooth_hz` (0.25 Hz). Without this conditioning, bilby's linear interpolation and the `max(psd)` fill below 20 Hz make the cepstral `x` fail its checks on real PSDs at every segment length tested (2 to 512 s). The smoothing broadens spectral lines. To draw injection noise from the same conditioned PSD, use `Noise.noise_realisation_from_conditioned_psd`.
 
 Run the checks with `python test_cepstral_x.py` from `ACF_noise_and_covariance_matrix_data/`.
+
+---
+
+## Products with the inverse covariance
+
+`Relative_binning_class/GS_product.py` computes C⁻¹v and hᵀC⁻¹h from `x` and `y` for all likelihood classes, through `base.py`. It keeps the FFTs of `x` and `y` for each detector, so C⁻¹v takes 6 FFTs and hᵀC⁻¹h takes 3. The results equal those of the same formula written with `scipy.linalg.matmul_toeplitz` to rounding error. To change `x` or `y` of an existing likelihood, assign new arrays instead of modifying them in place.
+
+Run the checks with `python tests/test_GS_product.py`.
 
 ---
 

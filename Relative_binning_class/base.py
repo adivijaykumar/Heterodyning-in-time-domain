@@ -4,7 +4,7 @@
 Shared base class for all time-domain likelihood implementations.
 
 Provides:
-- Gohberg-Semencul C^{-1} v computation (Inner_product_C_inv_vector)
+- Gohberg-Semencul C^{-1} v computation (Inner_product_C_inv_vector), see GS_product.py
 - weighted_inner_product
 - injection_parameters / Data_list properties
 - create_lalparams_with_modes (for exact-likelihood subclasses)
@@ -12,10 +12,10 @@ Provides:
 - _time_delay / _t_gps helpers (frame-dependent, used by subclasses)
 """
 import bilby
-import numpy as np
 import lalsimulation as ls
 import lal
-from scipy.linalg import matmul_toeplitz
+
+from GS_product import GohbergSemenculProductCache
 
 
 class TimeDomainLikelihoodBase(bilby.Likelihood):
@@ -24,6 +24,11 @@ class TimeDomainLikelihoodBase(bilby.Likelihood):
 
     Subclasses must set self._time_key and implement _time_delay().
     """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Keeps the FFTs of x and y of each detector
+        self.gs_products = GohbergSemenculProductCache()
 
     # ------------------------------------------------------------------
     # Gohberg-Semencul C^{-1} v
@@ -36,19 +41,14 @@ class TimeDomainLikelihoodBase(bilby.Likelihood):
         C^{-1} v = (1/x[0]) [ L(x) L(x)^T v - L(Jy) L(Jy)^T v ]
 
         where L(w) is the lower-triangular Toeplitz matrix with first column w.
-        Each matrix-vector product is O(N log N) via FFT (matmul_toeplitz).
+        Each matrix-vector product is O(N log N) via FFT. The FFTs of x and y
+        are computed once per detector and reused.
         """
-        xf = np.concatenate(([x[0]], np.zeros(len(x) - 1)))
-        ys = np.concatenate(([0.0], y[:-1]))
-        zs = np.zeros(len(x))
-        return (1.0 / x[0]) * (
-            matmul_toeplitz((x, xf), matmul_toeplitz((xf, x), v))
-            - matmul_toeplitz((ys, zs), matmul_toeplitz((zs, ys), v))
-        )
+        return self.gs_products.C_inv_times(x, y, v)
 
     def weighted_inner_product(self, x, y, h1, h2):
-        """Return (h1, C^{-1} h2)."""
-        return np.dot(h1, self.Inner_product_C_inv_vector(x, y, h2))
+        """Return (h1, C^{-1} h2). Faster if h1 and h2 are the same real array."""
+        return self.gs_products.inner_product(x, y, h1, h2)
 
     # ------------------------------------------------------------------
     # Properties
