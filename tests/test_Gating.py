@@ -173,9 +173,13 @@ def test_likelihood_does_not_depend_on_a_glitch_inside_the_gates():
         data = {k: d.copy() for k, d in clean.Data_list.items()}
         for k, covariance in clean.gated_covariance.items():
             data[k][covariance.gated] += 1e-17 * rng.normal(size=covariance.gated.sum())
-        glitchy = set_up(cls, data=data, also=also)
-        assert np.array_equal(lnl(glitchy), lnl(clean))
-        assert glitchy.noise_log_likelihood() == clean.noise_log_likelihood()
+        for value in ("glitch", np.nan):
+            if value != "glitch":
+                for k, covariance in clean.gated_covariance.items():
+                    data[k][covariance.gated] = value
+            glitchy = set_up(cls, data=data, also=also)
+            assert np.array_equal(lnl(glitchy), lnl(clean))
+            assert glitchy.noise_log_likelihood() == clean.noise_log_likelihood()
 
 
 def test_no_gates_changes_nothing():

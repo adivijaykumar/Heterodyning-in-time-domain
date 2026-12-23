@@ -12,6 +12,7 @@ Provides:
 - _time_delay / _t_gps helpers (frame-dependent, used by subclasses)
 """
 import bilby
+import numpy as np
 
 from GS_product import GohbergSemenculProduct, GohbergSemenculProductCache
 from Gating import GatedInverseCovariance, get_gated_slices
@@ -73,6 +74,13 @@ class TimeDomainLikelihoodBase(bilby.Likelihood):
             )
             for k, g in self.gates.items()
         }
+
+    def _data_outside_gates(self, detector):
+        """Data of a detector, with zeros inside its gates. The data can be NaN there, as in the gaps of GWOSC files."""
+        data = self.Data_list[detector]
+        if detector in self.gated_covariance:
+            data = np.where(self.gated_covariance[detector].gated, 0, data)
+        return data
 
     def C_inv_times(self, detector, v):
         """C^{-1} v for the noise of a detector, given by its name. Samples inside its gates are left out."""

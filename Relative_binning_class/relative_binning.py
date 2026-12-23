@@ -200,7 +200,7 @@ class RelativeBinningLikelihood22(TimeDomainLikelihoodBase):
                 )
 
             data_times_C_inv[k] = self.C_inv_times(k, self.Data_list[k])
-            data_times_C_inv_times_data[k] = np.dot(data_times_C_inv[k], self.Data_list[k])
+            data_times_C_inv_times_data[k] = np.dot(data_times_C_inv[k], self._data_outside_gates(k))
 
         self.Time_array_per_detector = Time_array_per_detector
         self.t_delay_injection_dict = t_delay_injection_dict

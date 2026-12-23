@@ -31,6 +31,7 @@ Relative_binning_class/
     Relative_HM.py           # Relative-binning likelihood with higher modes
     Spline_summary_data.py   # Summary data for the spline interpolation of r(t)
     Waveform_backends.py     # IMRPhenomT waveforms from phenomxpy or lalsimulation
+    Gating.py                # Leaves segments of the data (glitches) out of the likelihood
     Exact_H1_frame.py        # Backward-compatible alias
     Exact_geocent_time.py    # Backward-compatible alias
     Relative_22_H1_frame.py  # Backward-compatible alias
@@ -46,6 +47,13 @@ ACF_noise_and_covariance_matrix_data/
 Examples/
     PE_relative_binning_22_mode_H1_time.py   # Full PE run (relbin)
     Exact_PE.py                              # Full PE run (exact)
+
+GW170817/                    # Inference of GW170817 with its glitch gated, and a study of several gates
+    get_data.py              # Downloads the public data
+    noise.py, analysis.py    # Noise model; data, bins, gates, priors and likelihoods
+    marginalized.py          # Exact marginalization over the phase and distance for the (2,2) mode
+    run_pe.py, plot_pe.py    # Inference runs, and their comparison
+    validate.py, optimize.py, several_gates.py, plot_*.py
 
 Notebooks/
     Comparison_between_relbin_and_exact_log_likelihood.ipynb
@@ -63,6 +71,7 @@ tests/
     test_waveform_backends.py    # Tests of both waveform backends
     compare_*.py, recover_injection.py    # Longer comparisons of the backends, run as scripts
     test_GS_product.py       # Unit tests (no LAL) of GS_product.py
+    test_Gating.py           # Gated likelihoods against direct inversion of the covariance of the kept samples
     regression_*.py          # Comparison with a reference commit, and accuracy of cepstral_x.py
     conftest.py              # Sets DYLD_LIBRARY_PATH for lal shared libs
 ```
@@ -185,6 +194,22 @@ Run the checks with `python tests/test_GS_product.py`.
 
 ---
 
+## Gates: leaving glitches out of the likelihood
+
+All likelihood classes accept one or several gates per detector, with start and end in the units and reference of `time`:
+
+```python
+RelativeBinningLikelihood22(..., gates={"L1": [(-1.19, -0.89), (-0.4, -0.1)]}, data_times="common")
+```
+
+The samples inside a gate are left out of ⟨d|d⟩, ⟨d|h⟩, ⟨h|h⟩ and the noise likelihood, as if they had not been measured. Their values do not matter, and can be NaN. This is not the same as setting them to zero, which biases the result. The gates are fixed before sampling, and each likelihood call costs the same as without gates. The set-up needs a dense matrix of the gated samples of each detector, for example 1.7 GB for 12 gates of 0.3 s at 4096 Hz. The method is described in `Gating.py`.
+
+`data_times="common"` is for real data, which have the same GPS times in all detectors. The default, `"arrival"`, is the convention of the examples: `time` is relative to the arrival of the injected signal at each detector.
+
+`GW170817/` has an inference of GW170817 with a gate on the glitch in Livingston. Start with `python GW170817/get_data.py`, and see the top of each script.
+
+---
+
 ## Running the tests
 
 ```bash
@@ -201,7 +226,7 @@ uv run --group test-integration pytest tests/test_waveform_backends.py -v
 uv run --group test-integration pytest tests/ -v
 ```
 
-180 tests total: 56 unit tests covering GS math, the C⁻¹ products, binning geometry and the summary data, 108 integration tests covering both exact and relative-binning likelihoods in H1-frame and geocentric-frame configurations, and 16 tests of the waveform backends.
+191 tests total: 56 unit tests covering GS math, the C⁻¹ products, binning geometry and the summary data, 108 integration tests covering both exact and relative-binning likelihoods in H1-frame and geocentric-frame configurations, 16 tests of the waveform backends, and 11 tests of gates.
 
 The scripts in `tests/regression` compare the relative likelihoods with the exact one and with earlier commits, and are run one by one. `tests/regression_*.py` compare with a reference commit (`REFERENCE` in `tests/reference.py`), and test the accuracy of the cepstral `x`. They take minutes, so pytest does not collect them: run them with `python`, as described at the top of each file.
 
