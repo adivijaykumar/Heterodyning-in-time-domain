@@ -47,7 +47,8 @@ class RelativeBinningLikelihoodHM(RelativeBinningLikelihood22):
     modes_to_activate : list of tuples, optional (default=[(2, 2), (2, 1), (3, 3), (4, 4), (5, 5)])
         List of (l, m) modes with m > 0 to include. The modes (l, -m) are always included as well.
 
-    See RelativeBinningLikelihood22 for the other parameters.
+    See RelativeBinningLikelihood22 for the other parameters. There is no `waveform_backend`: the separate modes come
+    from the modified lalsimulation, so the injection does too.
     """
 
     def __init__(
@@ -96,16 +97,16 @@ class RelativeBinningLikelihoodHM(RelativeBinningLikelihood22):
             priors=priors,
             frame=frame,
             spline_degree=spline_degree,
+            waveform_backend="lalsimulation",
         )
 
-    # The polarizations with all the modes are those of the exact likelihood. They use self.lalParams.
+    # The polarizations with all the modes are those of the exact likelihood
     waveform = ExactLikelihoodTimeDomain.waveform
 
     def create_lalparams_with_modes(self):
         """
-        Sets the LAL dictionaries with the modes (l, m) and (l, -m), and with the modes (l, m) only.
+        Sets the LAL dictionary with the modes (l, m) only.
         """
-        super().create_lalparams_with_modes()
         ModeArray = ls.SimInspiralCreateModeArray()
         for l, m in self.modes_to_activate:
             ls.SimInspiralModeArrayActivateMode(ModeArray, l, m)
@@ -115,7 +116,7 @@ class RelativeBinningLikelihoodHM(RelativeBinningLikelihood22):
     # LAL dictionaries cannot be pickled, which sampling with several processes can require
     def __getstate__(self):
         state = self.__dict__.copy()
-        del state["lalParams"], state["lalParams_positive_m"]
+        del state["lalParams_positive_m"]
         return state
 
     def __setstate__(self, state):
