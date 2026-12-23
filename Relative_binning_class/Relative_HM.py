@@ -75,6 +75,8 @@ class RelativeBinningLikelihoodHM(RelativeBinningLikelihood22):
         frame="geocent",
         spline_degree=3,
         modes_to_activate=[(2, 2), (2, 1), (3, 3), (4, 4), (5, 5)],
+        gates=None,
+        data_times="arrival",
     ):
         self.modes_to_activate = [tuple(mode) for mode in modes_to_activate]
         self.sign_minus_m = np.array([(-1) ** l for l, _ in self.modes_to_activate])
@@ -98,6 +100,8 @@ class RelativeBinningLikelihoodHM(RelativeBinningLikelihood22):
             frame=frame,
             spline_degree=spline_degree,
             waveform_backend="lalsimulation",
+            gates=gates,
+            data_times=data_times,
         )
 
     # The polarizations with all the modes are those of the exact likelihood
@@ -202,9 +206,7 @@ class RelativeBinningLikelihoodHM(RelativeBinningLikelihood22):
             self.Summary_data_dict[k] = compute_spline_summary_data_modes(
                 self.hlm_fiducial[k],
                 self.data_times_C_inv[k],
-                lambda matrix: self.Inner_product_C_inv_vector(
-                    self.x[k], self.y[k], matrix
-                ),
+                lambda matrix: self.C_inv_times(k, matrix),
                 self.bin_edge_index[k],
                 self.spline_degree,
             )

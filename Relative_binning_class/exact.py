@@ -38,6 +38,14 @@ class ExactLikelihoodTimeDomain(TimeDomainLikelihoodBase):
         Reference frame for the arrival time parameter.
     waveform_backend : {'phenomxpy', 'lalsimulation'}
         Code that generates the waveforms, see Waveform_backends.py.
+    gates : dict or None
+        Mapping detector name -> list of (start, end), in the units of `time`. The samples with start <= time < end are
+        left out of the likelihood, for example those with a glitch. See Gating.py.
+    data_times : {'arrival', 'common'}
+        How `time` is related to the data. With 'arrival', it is measured from the arrival of the injection in each
+        detector, so the data of the detectors start at different times. With 'common', as for real data, it is the same
+        in all detectors and is measured from the time in `injection_parameters` at the geocentre or in H1 (see `frame`).
+        `injection_parameters` is then only a reference for the times of the data and the bins.
     """
 
     def __init__(
@@ -54,6 +62,8 @@ class ExactLikelihoodTimeDomain(TimeDomainLikelihoodBase):
         modes_to_activate=[(2, 2)],
         frame="geocent",
         waveform_backend="phenomxpy",
+        gates=None,
+        data_times="arrival",
     ):
         super().__init__()
         if frame not in ("geocent", "H1"):
@@ -74,6 +84,8 @@ class ExactLikelihoodTimeDomain(TimeDomainLikelihoodBase):
         self.fmin = fmin
         self.fref = fref
 
+        self._set_data_times(data_times)
+        self.set_gates(gates)
         self.compute_SNR_TD_and_waveform_data()
 
     # ------------------------------------------------------------------
@@ -102,7 +114,7 @@ class ExactLikelihoodTimeDomain(TimeDomainLikelihoodBase):
 
         for k, det in self.Detectors_list.items():
             t_delay = self._time_delay(self.injection_parameters, det)
-            Time_array_per_detector[k] = self.time + t_delay
+            Time_array_per_detector[k] = self._data_times_of_detector(t_delay)
             t_delay_injection_dict[k] = t_delay
 
             h_injection[k] = self.waveform(
@@ -118,9 +130,7 @@ class ExactLikelihoodTimeDomain(TimeDomainLikelihoodBase):
                     + self.Noise[k]
                 )
 
-            data_times_C_inv[k] = self.Inner_product_C_inv_vector(
-                self.x[k], self.y[k], self.Data_list[k]
-            )
+            data_times_C_inv[k] = self.C_inv_times(k, self.Data_list[k])
             data_times_C_inv_times_data[k] = np.dot(
                 data_times_C_inv[k], self.Data_list[k]
             )
@@ -138,10 +148,8 @@ class ExactLikelihoodTimeDomain(TimeDomainLikelihoodBase):
             signal = F_plus * np.real(self.h_injection[k]) + F_cross * (
                 -np.imag(self.h_injection[k])
             )
-            hh = self.weighted_inner_product(self.x[k], self.y[k], signal, signal)
-            dh = self.weighted_inner_product(
-                self.x[k], self.y[k], self.Data_list[k], signal
-            )
+            hh = self.inner_product(k, signal, signal)
+            dh = np.dot(self.data_times_C_inv[k], signal)
             SNR = np.abs(dh) / np.sqrt(np.abs(hh))
             SNR_arr.append(SNR)
             SNR_dict[k] = SNR
@@ -176,8 +184,8 @@ class ExactLikelihoodTimeDomain(TimeDomainLikelihoodBase):
             )
             F_plus, F_cross = self._antenna_pattern(parameters, det)
             signal = F_plus * np.real(h) + F_cross * (-np.imag(h))
-            log_like += np.dot(self.data_times_C_inv[k], signal) - 0.5 * (
-                self.weighted_inner_product(self.x[k], self.y[k], signal, signal)
+            log_like += np.dot(self.data_times_C_inv[k], signal) - 0.5 * self.inner_product(
+                k, signal, signal
             )
         return log_like
 

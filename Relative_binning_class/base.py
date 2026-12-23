@@ -6,13 +6,15 @@ Shared base class for all time-domain likelihood implementations.
 Provides:
 - Gohberg-Semencul C^{-1} v computation (Inner_product_C_inv_vector), see GS_product.py
 - weighted_inner_product
+- C_inv_times / inner_product of one detector, which leave out the samples inside gates, see Gating.py
 - injection_parameters / Data_list properties
 - noise_log_likelihood / log_likelihood
 - _time_delay / _t_gps helpers (frame-dependent, used by subclasses)
 """
 import bilby
 
-from GS_product import GohbergSemenculProductCache
+from GS_product import GohbergSemenculProduct, GohbergSemenculProductCache
+from Gating import GatedInverseCovariance, get_gated_slices
 
 
 class TimeDomainLikelihoodBase(bilby.Likelihood):
@@ -26,6 +28,7 @@ class TimeDomainLikelihoodBase(bilby.Likelihood):
         super().__init__(*args, **kwargs)
         # Keeps the FFTs of x and y of each detector
         self.gs_products = GohbergSemenculProductCache()
+        self.gated_covariance = {}
 
     # ------------------------------------------------------------------
     # Gohberg-Semencul C^{-1} v
@@ -46,6 +49,42 @@ class TimeDomainLikelihoodBase(bilby.Likelihood):
     def weighted_inner_product(self, x, y, h1, h2):
         """Return (h1, C^{-1} h2). Faster if h1 and h2 are the same real array."""
         return self.gs_products.inner_product(x, y, h1, h2)
+
+    # ------------------------------------------------------------------
+    # Inner products of one detector, without the samples inside its gates
+    # ------------------------------------------------------------------
+
+    def set_gates(self, gates):
+        """
+        Set up the inverse covariance of each detector that has gates. Call it before any inner product is computed.
+
+        Parameters
+        ----------
+        gates : dict or None
+            Mapping detector name -> list of (start, end), in the units of `time`.
+        """
+        self.gates = {k: list(g) for k, g in (gates or {}).items() if len(g)}
+        unknown = set(self.gates) - set(self.Detectors_list)
+        if unknown:
+            raise ValueError(f"Gates for detectors that are not in Detectors_list: {sorted(unknown)}")
+        self.gated_covariance = {
+            k: GatedInverseCovariance(
+                GohbergSemenculProduct(self.x[k], self.y[k]), get_gated_slices(self.time, g)
+            )
+            for k, g in self.gates.items()
+        }
+
+    def C_inv_times(self, detector, v):
+        """C^{-1} v for the noise of a detector, given by its name. Samples inside its gates are left out."""
+        if detector in self.gated_covariance:
+            return self.gated_covariance[detector].C_inv_times(v)
+        return self.Inner_product_C_inv_vector(self.x[detector], self.y[detector], v)
+
+    def inner_product(self, detector, h1, h2):
+        """(h1, C^{-1} h2) for the noise of a detector, given by its name. Samples inside its gates are left out."""
+        if detector in self.gated_covariance:
+            return self.gated_covariance[detector].inner_product(h1, h2)
+        return self.weighted_inner_product(self.x[detector], self.y[detector], h1, h2)
 
     # ------------------------------------------------------------------
     # Properties
@@ -86,6 +125,17 @@ class TimeDomainLikelihoodBase(bilby.Likelihood):
                 declination=params["dec"],
                 t_gps=params["H1_time"],
             )
+
+    def _set_data_times(self, data_times):
+        if data_times not in ("arrival", "common"):
+            raise ValueError(f"data_times must be 'arrival' or 'common', got {data_times!r}")
+        self.data_times = data_times
+
+    def _data_times_of_detector(self, t_delay_injection):
+        """
+        Times of the data of a detector, minus the time of the injection at the geocentre or in H1 (see `frame`).
+        """
+        return self.time + t_delay_injection if self.data_times == "arrival" else self.time
 
     def _antenna_pattern(self, params, detector):
         """Return (F_plus, F_cross) for detector at the given parameters."""
