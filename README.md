@@ -52,8 +52,11 @@ GW170817/                    # Inference of GW170817 with its glitch gated, and 
     get_data.py              # Downloads the public data
     noise.py, analysis.py    # Noise model; data, bins, gates, priors and likelihoods
     marginalized.py          # Exact marginalization over the phase and distance for the (2,2) mode
-    run_pe.py, plot_pe.py    # Inference runs, and their comparison
-    validate.py, optimize.py, several_gates.py, plot_*.py
+    run_pe.py, importance.py # Inference with nested sampling, and with importance sampling
+    plot_pe.py               # Comparison of the posteriors
+    validate.py              # Checks on the configuration of GW170817
+    several_gates.py         # Several gates: coupling, lost SNR, errors, cost, extra maxima
+    optimize.py, plot_*.py
 
 Notebooks/
     Comparison_between_relbin_and_exact_log_likelihood.ipynb
@@ -205,6 +208,8 @@ RelativeBinningLikelihood22(..., gates={"L1": [(-1.19, -0.89), (-0.4, -0.1)]}, d
 The samples inside a gate are left out of ⟨d|d⟩, ⟨d|h⟩, ⟨h|h⟩ and the noise likelihood, as if they had not been measured. Their values do not matter, and can be NaN. This is not the same as setting them to zero, which biases the result. The gates are fixed before sampling, and each likelihood call costs the same as without gates. The set-up needs a dense matrix of the gated samples of each detector, for example 1.7 GB for 12 gates of 0.3 s at 4096 Hz. The method is described in `Gating.py`.
 
 `data_times="common"` is for real data, which have the same GPS times in all detectors. The default, `"arrival"`, is the convention of the examples: `time` is relative to the arrival of the injected signal at each detector.
+
+Neutron-star templates reach several kHz at merger. If they are evaluated at the times of 4096 Hz data, the last millisecond is aliased into the band, and ln L oscillates by about one when the arrival time moves by a fraction of a sample. A gate from a few milliseconds before the merger removes this (`merger_gates` in `GW170817/analysis.py`).
 
 `GW170817/` has an inference of GW170817 with a gate on the glitch in Livingston. Start with `python GW170817/get_data.py`, and see the top of each script.
 
