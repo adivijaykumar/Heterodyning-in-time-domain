@@ -25,6 +25,7 @@ The binning strategy, including bin placement criteria, is described in [arXiv:1
 ```
 Relative_binning_class/
     base.py                  # Shared base class (GS solver, binning, SNR)
+    GS_product.py            # C⁻¹ products with stored FFTs, used by base.py
     exact.py                 # Exact time-domain likelihood
     relative_binning.py      # Relative-binning likelihood (22 mode)
     Relative_HM.py           # Relative-binning likelihood with higher modes
@@ -37,6 +38,8 @@ Relative_binning_class/
 
 ACF_noise_and_covariance_matrix_data/
     Compute_x_and_y.py       # Generates GS vectors (x, y) from a PSD
+    cepstral_x.py            # Fast x for long segments, with checks
+    test_cepstral_x.py       # Checks of cepstral_x.py
     x_and_y_2_sec.pkl        # Pre-computed GS vectors (aLIGO O4 / AdV, 2 s)
     Noise.py
 
@@ -59,6 +62,8 @@ tests/
     test_spline_summary_data.py  # Unit tests (no LAL): summary data against direct sums
     test_waveform_backends.py    # Tests of both waveform backends
     compare_*.py, recover_injection.py    # Longer comparisons of the backends, run as scripts
+    test_GS_product.py       # Unit tests (no LAL) of GS_product.py
+    regression_*.py          # Comparison with a reference commit, and accuracy of cepstral_x.py
     conftest.py              # Sets DYLD_LIBRARY_PATH for lal shared libs
 ```
 
@@ -158,11 +163,33 @@ uv run python Compute_x_and_y.py
 
 ---
 
+## Inverse covariance for long segments
+
+`ACF_noise_and_covariance_matrix_data/Compute_x_and_y.py` computes the Gohberg-Semencul vectors `x` and `y` used by the likelihood classes. The `method` setting chooses how:
+
+- `"toeplitz"`: exact, uses `scipy.linalg.solve_toeplitz`. Its cost grows as N²: 75 ms for 2 s, 20 s for 32 s, about 5 min for 128 s.
+- `"cepstral"`: computes `x` from the PSD with three FFTs (`cepstral_x.py`), in about 0.1 s for any segment length. It is exact only for an infinitely long segment, so each result is checked (no zeros outside the unit circle, GS residual ≤ 1e-4). If a check fails, the script falls back to the exact `"toeplitz"` result.
+- `"auto"` (default): uses `"toeplitz"` below 32 s and `"cepstral"` from 32 s on (BNS-length segments).
+
+The cepstral method needs a smooth PSD. Pass PSD files through `psd_files`, and they are conditioned with `cepstral_x.condition_psd`: a cubic spline in ln S, a constant continuation below `f_min`, and a running mean of ln S over `smooth_hz` (0.25 Hz). Without this conditioning, bilby's linear interpolation and the `max(psd)` fill below 20 Hz make the cepstral `x` fail its checks on real PSDs at every segment length tested (2 to 512 s). The smoothing broadens spectral lines. To draw injection noise from the same conditioned PSD, use `Noise.noise_realisation_from_conditioned_psd`.
+
+Run the checks with `python test_cepstral_x.py` from `ACF_noise_and_covariance_matrix_data/`.
+
+---
+
+## Products with the inverse covariance
+
+`Relative_binning_class/GS_product.py` computes C⁻¹v and hᵀC⁻¹h from `x` and `y` for all likelihood classes, through `base.py`. It keeps the FFTs of `x` and `y` for each detector, so C⁻¹v takes 6 FFTs and hᵀC⁻¹h takes 3. The results equal those of the same formula written with `scipy.linalg.matmul_toeplitz` to rounding error.
+
+Run the checks with `python tests/test_GS_product.py`.
+
+---
+
 ## Running the tests
 
 ```bash
 # Unit tests only (no LAL required)
-uv run --group test pytest tests/test_math.py tests/test_spline_summary_data.py -v
+uv run --group test pytest tests/test_math.py tests/test_GS_product.py tests/test_spline_summary_data.py -v
 
 # Full integration tests, with the default waveforms from phenomxpy
 uv run --group test-integration pytest tests/test_likelihood.py -v
@@ -174,9 +201,9 @@ uv run --group test-integration pytest tests/test_waveform_backends.py -v
 uv run --group test-integration pytest tests/ -v
 ```
 
-169 tests total: 45 unit tests covering GS math, binning geometry and the summary data, 108 integration tests covering both exact and relative-binning likelihoods in H1-frame and geocentric-frame configurations, and 16 tests of the waveform backends.
+180 tests total: 56 unit tests covering GS math, the C⁻¹ products, binning geometry and the summary data, 108 integration tests covering both exact and relative-binning likelihoods in H1-frame and geocentric-frame configurations, and 16 tests of the waveform backends.
 
-The scripts in `tests/regression` compare the relative likelihoods with the exact one and with earlier commits, and are run one by one.
+The scripts in `tests/regression` compare the relative likelihoods with the exact one and with earlier commits, and are run one by one. `tests/regression_*.py` compare with a reference commit (`REFERENCE` in `tests/reference.py`), and test the accuracy of the cepstral `x`. They take minutes, so pytest does not collect them: run them with `python`, as described at the top of each file.
 
 ---
 
