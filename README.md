@@ -31,6 +31,8 @@ Relative_binning_class/
     Relative_HM.py           # Relative-binning likelihood with higher modes
     Spline_summary_data.py   # Summary data for the spline interpolation of r(t)
     Waveform_backends.py     # IMRPhenomT waveforms from phenomxpy or lalsimulation
+    Gating.py                # Leaves segments of the data (glitches) out of the likelihood
+    Aliasing.py              # Finds where the waveform of a light binary is aliased, which is then gated
     Exact_H1_frame.py        # Backward-compatible alias
     Exact_geocent_time.py    # Backward-compatible alias
     Relative_22_H1_frame.py  # Backward-compatible alias
@@ -46,6 +48,16 @@ ACF_noise_and_covariance_matrix_data/
 Examples/
     PE_relative_binning_22_mode_H1_time.py   # Full PE run (relbin)
     Exact_PE.py                              # Full PE run (exact)
+
+GW170817/                    # Inference of GW170817 with its glitch gated, and a study of several gates
+    get_data.py              # Downloads the public data
+    noise.py, analysis.py    # Noise model; data, bins, gates, priors and likelihoods
+    marginalized.py          # Exact marginalization over the phase and distance for the (2,2) mode
+    run_pe.py, importance.py # Inference with nested sampling, and with importance sampling
+    plot_pe.py               # Comparison of the posteriors
+    validate.py              # Checks on the configuration of GW170817
+    several_gates.py         # Several gates: coupling, lost SNR, errors, cost, extra maxima
+    optimize.py, plot_*.py
 
 Notebooks/
     Comparison_between_relbin_and_exact_log_likelihood.ipynb
@@ -63,6 +75,9 @@ tests/
     test_waveform_backends.py    # Tests of both waveform backends
     compare_*.py, recover_injection.py    # Longer comparisons of the backends, run as scripts
     test_GS_product.py       # Unit tests (no LAL) of GS_product.py
+    test_Gating.py           # Gated likelihoods against direct inversion of the covariance of the kept samples
+    test_Aliasing.py         # Gate where the waveform of a light binary is aliased
+    compare_aliasing.py      # Compares this gate with a taper and with low-passed templates, run as a script
     regression_*.py          # Comparison with a reference commit, and accuracy of cepstral_x.py
     conftest.py              # Sets DYLD_LIBRARY_PATH for lal shared libs
 ```
@@ -186,6 +201,36 @@ Run the checks with `python tests/test_GS_product.py`.
 
 ---
 
+## Gates: leaving glitches out of the likelihood
+
+All likelihood classes accept one or several gates per detector, with start and end in the units and reference of `time`:
+
+```python
+RelativeBinningLikelihood22(..., gates={"L1": [(-1.19, -0.89), (-0.4, -0.1)]}, data_times="common")
+```
+
+The samples inside a gate are left out of ⟨d|d⟩, ⟨d|h⟩, ⟨h|h⟩ and the noise likelihood, as if they had not been measured. Their values do not matter, and can be NaN. This is not the same as setting them to zero, which biases the result. The gates are fixed before sampling, and each likelihood call costs the same as without gates. The set-up needs a dense matrix of the gated samples of each detector, for example 1.7 GB for 12 gates of 0.3 s at 4096 Hz. The method is described in `Gating.py`.
+
+`data_times="common"` is for real data, which have the same GPS times in all detectors. The default, `"arrival"`, is the convention of the examples: `time` is relative to the arrival of the injected signal at each detector.
+
+`GW170817/` has an inference of GW170817 with a gate on the glitch in Livingston. Start with `python GW170817/get_data.py`, and see the top of each script.
+
+---
+
+## Light binaries: the gate at the merger
+
+Neutron-star templates reach several kHz at merger. At the times of 4096 Hz data, their last millisecond is aliased into the band, unlike in real data, which were low-passed before they were sampled. ln L then oscillates by about one when the arrival time moves by a fraction of a sample. The exact likelihood does this too, so comparing it with the relative one does not show it.
+
+All likelihood classes therefore leave out the samples near the merger where the waveform of `injection_parameters` is aliased, typically from 1.5 ms before to 10 ms after the merger of two neutron stars. `likelihood.merger_gates` lists these gates, and `gate_aliased_merger=False` turns them off.
+
+- **Heavier binaries do not change.** Without spin, there is no gate above a total mass of about 9.5 solar masses at 4096 Hz. The limit is higher for large spins and with higher modes.
+- **Precision:** almost no signal is lost (0.1 to 0.4% of the squared signal-to-noise ratio), but it is at high frequencies. For design sensitivity up to 2048 Hz, the errors grow by up to 1.5 times for the arrival time, 1.2 for the mass ratio and 1.15 for the chirp mass. With real data and an upper frequency of 1600 Hz, they grow by a few percent. To avoid the loss, use data with a higher sampling frequency.
+- **The reference has to be good:** the gate is placed with `injection_parameters`. For a signal that arrives more than about 0.5 ms earlier, the oscillation comes back. If the arrival time is known less well, add a gate that starts earlier.
+
+`python tests/compare_aliasing.py` compares the gate with the alternatives.
+
+---
+
 ## Running the tests
 
 ```bash
@@ -202,7 +247,7 @@ uv run --group test-integration pytest tests/test_waveform_backends.py -v
 uv run --group test-integration pytest tests/ -v
 ```
 
-183 tests total: 56 unit tests covering GS math, the C⁻¹ products, binning geometry and the summary data, 108 integration tests covering both exact and relative-binning likelihoods in H1-frame and geocentric-frame configurations, and 19 tests of the waveform backends.
+204 tests total: 56 unit tests covering GS math, the C⁻¹ products, binning geometry and the summary data, 108 integration tests covering both exact and relative-binning likelihoods in H1-frame and geocentric-frame configurations, 19 tests of the waveform backends, 11 tests of gates, and 10 tests of the gate at the merger of light binaries.
 
 The scripts in `tests/regression` compare the relative likelihoods with the exact one and with earlier commits, and are run one by one. They need the lalsuite build, and use it for the waveforms unless `RB_BACKEND=phenomxpy` is set.
 

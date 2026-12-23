@@ -49,6 +49,17 @@ class RelativeBinningLikelihood22(TimeDomainLikelihoodBase):
         fiducial one between the bin edges. Degree 1 is linear interpolation in each bin.
     waveform_backend : {'phenomxpy', 'lalsimulation'}
         Code that generates the waveforms, see Waveform_backends.py.
+    gates : dict or None
+        Mapping detector name -> list of (start, end), in the units of `time`. The samples with start <= time < end are
+        left out of the likelihood, for example those with a glitch. See Gating.py.
+    gate_aliased_merger : bool
+        If True, the samples near the merger where the waveform of `injection_parameters` is aliased are left out too. This
+        concerns light binaries only, with a total mass below about 10 solar masses at 4096 Hz. See Aliasing.py.
+    data_times : {'arrival', 'common'}
+        How `time` is related to the data. With 'arrival', it is measured from the arrival of the injection in each
+        detector, so the data of the detectors start at different times. With 'common', as for real data, it is the same
+        in all detectors and is measured from the time in `injection_parameters` at the geocentre or in H1 (see `frame`).
+        `injection_parameters` is then only a reference for the times of the data and the bins.
     """
 
     def __init__(
@@ -75,6 +86,9 @@ class RelativeBinningLikelihood22(TimeDomainLikelihoodBase):
         frame="geocent",
         spline_degree=3,
         waveform_backend="phenomxpy",
+        gates=None,
+        data_times="arrival",
+        gate_aliased_merger=True,
     ):
         super().__init__()
         if frame not in ("geocent", "H1"):
@@ -105,6 +119,8 @@ class RelativeBinningLikelihood22(TimeDomainLikelihoodBase):
         self.template_start_warned = False
         self._Data_list = Data_list if Data_list else {}
 
+        self._set_data_times(data_times)
+        self.set_gates(gates, gate_aliased_merger)
         self.compute_SNR_TD_and_waveform_data()
         self.setup_bins_per_detector()
         self.Summary_data()
@@ -167,7 +183,7 @@ class RelativeBinningLikelihood22(TimeDomainLikelihoodBase):
         for k, det in self.Detectors_list.items():
             t_delay_injection = self._time_delay(self.injection_parameters, det)
             t_delay_fiducial = self._time_delay(self.fiducial_parameters, det)
-            Time_array_per_detector[k] = self.time + t_delay_injection
+            Time_array_per_detector[k] = self._data_times_of_detector(t_delay_injection)
             t_delay_injection_dict[k] = t_delay_injection
 
             h22_fiducial[k] = self.waveform_22_modes_fiducial(
@@ -187,10 +203,8 @@ class RelativeBinningLikelihood22(TimeDomainLikelihoodBase):
                     + self.Noise[k]
                 )
 
-            data_times_C_inv[k] = self.Inner_product_C_inv_vector(
-                self.x[k], self.y[k], self.Data_list[k]
-            )
-            data_times_C_inv_times_data[k] = np.dot(data_times_C_inv[k], self.Data_list[k])
+            data_times_C_inv[k] = self.C_inv_times(k, self.Data_list[k])
+            data_times_C_inv_times_data[k] = np.dot(data_times_C_inv[k], self._data_outside_gates(k))
 
         self.Time_array_per_detector = Time_array_per_detector
         self.t_delay_injection_dict = t_delay_injection_dict
@@ -204,8 +218,8 @@ class RelativeBinningLikelihood22(TimeDomainLikelihoodBase):
         for k, det in self.Detectors_list.items():
             F_plus, F_cross = antenna_patterns[k]
             signal = F_plus * np.real(h_injection[k]) + F_cross * (-np.imag(h_injection[k]))
-            hh = self.weighted_inner_product(self.x[k], self.y[k], signal, signal)
-            dh = self.weighted_inner_product(self.x[k], self.y[k], self.Data_list[k], signal)
+            hh = self.inner_product(k, signal, signal)
+            dh = np.dot(self.data_times_C_inv[k], signal)
             SNR = np.abs(dh) / np.sqrt(np.abs(hh))
             SNR_arr.append(SNR)
             SNR_dict[k] = SNR
@@ -324,9 +338,9 @@ class RelativeBinningLikelihood22(TimeDomainLikelihoodBase):
         bin_centre_per_detector = {}
         bin_width_per_detector = {}
         for k in self.Detectors_list.keys():
-            # Times relative to the injection. The delay to each detector is added below.
+            # Times relative to the arrival of the injection. The delay to each detector is added below.
             time_on_edge, number_of_bins, bin_edge_index, bin_centre, bin_width = self.setup_bins(
-                self.time,
+                self.time if self.data_times == "arrival" else self.time - self.t_delay_injection_dict[k],
                 self.time_split_per_detector[k],
                 self.epsilon_array_per_detector[k],
             )
@@ -360,7 +374,7 @@ class RelativeBinningLikelihood22(TimeDomainLikelihoodBase):
             Summary_data_dict[k] = compute_spline_summary_data(
                 h22_fiducial,
                 self.data_times_C_inv[k],
-                lambda matrix: self.Inner_product_C_inv_vector(self.x[k], self.y[k], matrix),
+                lambda matrix: self.C_inv_times(k, matrix),
                 self.bin_edge_index[k],
                 self.spline_degree,
             )
@@ -508,6 +522,9 @@ class Set_Fiducial_parameters(ExactLikelihoodTimeDomain):
         frame="geocent",
         modes_to_activate=[(2, 2)],
         waveform_backend="phenomxpy",
+        gates=None,
+        data_times="arrival",
+        gate_aliased_merger=True,
     ):
         super().__init__(
             time,
@@ -522,6 +539,9 @@ class Set_Fiducial_parameters(ExactLikelihoodTimeDomain):
             modes_to_activate,
             frame,
             waveform_backend,
+            gates,
+            data_times,
+            gate_aliased_merger,
         )
         self.fiducial_parameters = fiducial_parameters.copy()
         self.priors = priors.copy()

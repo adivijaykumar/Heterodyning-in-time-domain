@@ -73,6 +73,9 @@ class RelativeBinningLikelihoodHM(RelativeBinningLikelihood22):
         waveform_backend="phenomxpy",
         spline_degree=3,
         modes_to_activate=[(2, 2), (2, 1), (3, 3), (4, 4), (5, 5)],
+        gates=None,
+        data_times="arrival",
+        gate_aliased_merger=True,
     ):
         # Each mode once, since its (l, -m) is added in the likelihood
         self.modes_to_activate = list(dict.fromkeys((l, abs(m)) for l, m in modes_to_activate))
@@ -96,6 +99,9 @@ class RelativeBinningLikelihoodHM(RelativeBinningLikelihood22):
             frame=frame,
             waveform_backend=waveform_backend,
             spline_degree=spline_degree,
+            gates=gates,
+            data_times=data_times,
+            gate_aliased_merger=gate_aliased_merger,
         )
 
     # The polarizations with all the modes are those of the exact likelihood
@@ -154,9 +160,7 @@ class RelativeBinningLikelihoodHM(RelativeBinningLikelihood22):
             self.Summary_data_dict[k] = compute_spline_summary_data_modes(
                 self.hlm_fiducial[k],
                 self.data_times_C_inv[k],
-                lambda matrix: self.Inner_product_C_inv_vector(
-                    self.x[k], self.y[k], matrix
-                ),
+                lambda matrix: self.C_inv_times(k, matrix),
                 self.bin_edge_index[k],
                 self.spline_degree,
             )
