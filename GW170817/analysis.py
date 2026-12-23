@@ -53,7 +53,8 @@ def merger_gates(f_max=400.0, detectors=DETECTORS):
     reaches several kHz. With samples at 4096 Hz and no low-pass filter, that part is aliased into the band of the analysis,
     unlike in the data, and ln L then changes by about one if the time of arrival moves by a fraction of a sample. The gate
     starts where the signal passes about 1.2 kHz (f_max = 400 Hz) or 1.7 kHz (1600 Hz). It takes less than 0.1% of SNR^2 for
-    f_max = 400 Hz.
+    f_max = 400 Hz. The likelihood classes now add a similar gate themselves (Aliasing.py). It is turned off here, so that the
+    results do not change.
     """
     from pycbc.detector import Detector
 
@@ -138,6 +139,7 @@ def get_likelihood(kind, data, gates=None, f_max=400.0, detectors=DETECTORS, dur
         time=get_time(duration), Detectors_list={k: Detector(k) for k in detectors}, injection_parameters=reference,
         Data_list={k: data[k] for k in detectors}, x={k: v[0] for k, v in xy.items()}, y={k: v[1] for k, v in xy.items()},
         Noise={}, fmin=F_MIN, fref=F_REF, gates=gates, data_times="common",
+        gate_aliased_merger=False,
     )
     if kind == "exact":
         return ExactLikelihoodTimeDomain(**kwargs)

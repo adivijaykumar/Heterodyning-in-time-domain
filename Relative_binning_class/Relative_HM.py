@@ -77,6 +77,7 @@ class RelativeBinningLikelihoodHM(RelativeBinningLikelihood22):
         modes_to_activate=[(2, 2), (2, 1), (3, 3), (4, 4), (5, 5)],
         gates=None,
         data_times="arrival",
+        gate_aliased_merger=True,
     ):
         self.modes_to_activate = [tuple(mode) for mode in modes_to_activate]
         self.sign_minus_m = np.array([(-1) ** l for l, _ in self.modes_to_activate])
@@ -102,6 +103,7 @@ class RelativeBinningLikelihoodHM(RelativeBinningLikelihood22):
             waveform_backend="lalsimulation",
             gates=gates,
             data_times=data_times,
+            gate_aliased_merger=gate_aliased_merger,
         )
 
     # The polarizations with all the modes are those of the exact likelihood

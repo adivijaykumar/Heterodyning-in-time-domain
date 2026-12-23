@@ -7,6 +7,7 @@ Provides:
 - Gohberg-Semencul C^{-1} v computation (Inner_product_C_inv_vector), see GS_product.py
 - weighted_inner_product
 - C_inv_times / inner_product of one detector, which leave out the samples inside gates, see Gating.py
+- a gate where the waveform of a light binary is aliased, see Aliasing.py
 - injection_parameters / Data_list properties
 - noise_log_likelihood / log_likelihood
 - _time_delay / _t_gps helpers (frame-dependent, used by subclasses)
@@ -14,6 +15,7 @@ Provides:
 import bilby
 import numpy as np
 
+from Aliasing import get_aliased_interval
 from GS_product import GohbergSemenculProduct, GohbergSemenculProductCache
 from Gating import GatedInverseCovariance, get_gated_slices
 
@@ -55,7 +57,7 @@ class TimeDomainLikelihoodBase(bilby.Likelihood):
     # Inner products of one detector, without the samples inside its gates
     # ------------------------------------------------------------------
 
-    def set_gates(self, gates):
+    def set_gates(self, gates, gate_aliased_merger=False):
         """
         Set up the inverse covariance of each detector that has gates. Call it before any inner product is computed.
 
@@ -63,17 +65,46 @@ class TimeDomainLikelihoodBase(bilby.Likelihood):
         ----------
         gates : dict or None
             Mapping detector name -> list of (start, end), in the units of `time`.
+        gate_aliased_merger : bool, optional (default=False)
+            If True, add a gate where the waveform of `injection_parameters` is aliased, see get_merger_gates.
         """
         self.gates = {k: list(g) for k, g in (gates or {}).items() if len(g)}
         unknown = set(self.gates) - set(self.Detectors_list)
         if unknown:
             raise ValueError(f"Gates for detectors that are not in Detectors_list: {sorted(unknown)}")
+        self.merger_gates = self.get_merger_gates() if gate_aliased_merger else {}
+        for k, gate in self.merger_gates.items():
+            self.gates[k] = self.gates.get(k, []) + [gate]
         self.gated_covariance = {
             k: GatedInverseCovariance(
                 GohbergSemenculProduct(self.x[k], self.y[k]), get_gated_slices(self.time, g)
             )
             for k, g in self.gates.items()
         }
+
+    def get_merger_gates(self):
+        """
+        Gate of each detector, as (start, end) in the units of `time`, where the waveform of `injection_parameters` is
+        aliased. It is empty if the waveform stays below the Nyquist frequency, or if the merger is not in the data.
+        """
+        sampling_frequency = (len(self.time) - 1) / (self.time[-1] - self.time[0])
+        interval = get_aliased_interval(
+            lambda times: self.waveform(self.injection_parameters, times), sampling_frequency
+        )
+        if interval is None:
+            return {}
+        gates = {}
+        for k, det in self.Detectors_list.items():
+            merger = 0 if self.data_times == "arrival" else self._time_delay(self.injection_parameters, det)
+            start, end = merger + interval[0], merger + interval[1]
+            if np.any((self.time >= start) & (self.time < end)):
+                gates[k] = (start, end)
+        if gates:
+            bilby.core.utils.logger.info(
+                f"The waveform is aliased at {sampling_frequency:g} Hz. The data from {-1e3 * interval[0]:.1f} ms before to "
+                f"{1e3 * interval[1]:.1f} ms after the merger are left out (gate_aliased_merger)."
+            )
+        return gates
 
     def _data_outside_gates(self, detector):
         """Data of a detector, with zeros inside its gates. The data can be NaN there, as in the gaps of GWOSC files."""

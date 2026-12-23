@@ -52,6 +52,9 @@ class RelativeBinningLikelihood22(TimeDomainLikelihoodBase):
     gates : dict or None
         Mapping detector name -> list of (start, end), in the units of `time`. The samples with start <= time < end are
         left out of the likelihood, for example those with a glitch. See Gating.py.
+    gate_aliased_merger : bool
+        If True, the samples near the merger where the waveform of `injection_parameters` is aliased are left out too. This
+        concerns light binaries only, with a total mass below about 10 solar masses at 4096 Hz. See Aliasing.py.
     data_times : {'arrival', 'common'}
         How `time` is related to the data. With 'arrival', it is measured from the arrival of the injection in each
         detector, so the data of the detectors start at different times. With 'common', as for real data, it is the same
@@ -85,6 +88,7 @@ class RelativeBinningLikelihood22(TimeDomainLikelihoodBase):
         waveform_backend="phenomxpy",
         gates=None,
         data_times="arrival",
+        gate_aliased_merger=True,
     ):
         super().__init__()
         if frame not in ("geocent", "H1"):
@@ -116,7 +120,7 @@ class RelativeBinningLikelihood22(TimeDomainLikelihoodBase):
         self._Data_list = Data_list if Data_list else {}
 
         self._set_data_times(data_times)
-        self.set_gates(gates)
+        self.set_gates(gates, gate_aliased_merger)
         self.compute_SNR_TD_and_waveform_data()
         self.setup_bins_per_detector()
         self.Summary_data()
@@ -520,6 +524,7 @@ class Set_Fiducial_parameters(ExactLikelihoodTimeDomain):
         waveform_backend="phenomxpy",
         gates=None,
         data_times="arrival",
+        gate_aliased_merger=True,
     ):
         super().__init__(
             time,
@@ -536,6 +541,7 @@ class Set_Fiducial_parameters(ExactLikelihoodTimeDomain):
             waveform_backend,
             gates,
             data_times,
+            gate_aliased_merger,
         )
         self.fiducial_parameters = fiducial_parameters.copy()
         self.priors = priors.copy()
