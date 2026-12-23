@@ -42,6 +42,8 @@ ACF_noise_and_covariance_matrix_data/
     Compute_x_and_y.py       # Generates GS vectors (x, y) from a PSD
     cepstral_x.py            # Fast x for long segments, with checks
     test_cepstral_x.py       # Checks of cepstral_x.py
+    covariance_solver.py     # C⁻¹ v for noise that is not stationary, see notes.md
+    Compute_generic_solver.py # Sets up these solvers from PSDs or covariance matrices
     x_and_y_2_sec.pkl        # Pre-computed GS vectors (aLIGO O4 / AdV, 2 s)
     Noise.py
 
@@ -75,6 +77,8 @@ tests/
     test_waveform_backends.py    # Tests of both waveform backends
     compare_*.py, recover_injection.py    # Longer comparisons of the backends, run as scripts
     test_GS_product.py       # Unit tests (no LAL) of GS_product.py
+    test_covariance_solver.py    # Unit tests (no LAL) of covariance_solver.py
+    test_solver_in_likelihood.py # Likelihoods with these solvers against dense covariance matrices
     test_Gating.py           # Gated likelihoods against direct inversion of the covariance of the kept samples
     test_Aliasing.py         # Gate where the waveform of a light binary is aliased
     compare_aliasing.py      # Compares this gate with a taper and with low-passed templates, run as a script
@@ -201,6 +205,19 @@ Run the checks with `python tests/test_GS_product.py`.
 
 ---
 
+## Noise that is not stationary
+
+All likelihood classes, and `Set_Fiducial_parameters`, accept `solver`, a dictionary from detector names to objects that compute C⁻¹ v. The other detectors use `x` and `y`. `covariance_solver.py` has solvers for stationary noise with excess noise in a few modes (`WoodburySolver`), noise that is stationary in each of several independent segments (`BlockDiagonalToeplitzSolver`), and a general covariance matrix (`CholeskySolver` for up to about 10⁴ samples, `PCGSolver`). `Compute_generic_solver.py` sets them up, and `notes.md` has the mathematics.
+
+```python
+solver = {"H1": make_woodbury_solver(acf, U, D)}  # C = T + U diag(D) Uᵀ
+likelihood = RelativeBinningLikelihood22(..., solver=solver)
+```
+
+Gates work with any solver. The set-up then takes one product with C⁻¹ for each gated sample.
+
+---
+
 ## Gates: leaving glitches out of the likelihood
 
 All likelihood classes accept one or several gates per detector, with start and end in the units and reference of `time`:
@@ -235,7 +252,7 @@ All likelihood classes therefore leave out the samples near the merger where the
 
 ```bash
 # Unit tests only (no LAL required)
-uv run --group test pytest tests/test_math.py tests/test_GS_product.py tests/test_spline_summary_data.py -v
+uv run --group test pytest tests/test_math.py tests/test_GS_product.py tests/test_spline_summary_data.py tests/test_covariance_solver.py -v
 
 # Full integration tests, with the default waveforms from phenomxpy
 uv run --group test-integration pytest tests/test_likelihood.py -v
@@ -247,7 +264,7 @@ uv run --group test-integration pytest tests/test_waveform_backends.py -v
 uv run --group test-integration pytest tests/ -v
 ```
 
-204 tests total: 56 unit tests covering GS math, the C⁻¹ products, binning geometry and the summary data, 108 integration tests covering both exact and relative-binning likelihoods in H1-frame and geocentric-frame configurations, 19 tests of the waveform backends, 11 tests of gates, and 10 tests of the gate at the merger of light binaries.
+225 tests total: 72 unit tests covering GS math, the C⁻¹ products, the covariance solvers, binning geometry and the summary data, 108 integration tests covering both exact and relative-binning likelihoods in H1-frame and geocentric-frame configurations, 19 tests of the waveform backends, 11 tests of gates, 10 tests of the gate at the merger of light binaries, and 5 tests of the likelihoods with covariance solvers.
 
 The scripts in `tests/regression` compare the relative likelihoods with the exact one and with earlier commits, and are run one by one. They need the lalsuite build, and use it for the waveforms unless `RB_BACKEND=phenomxpy` is set.
 

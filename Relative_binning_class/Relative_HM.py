@@ -76,6 +76,7 @@ class RelativeBinningLikelihoodHM(RelativeBinningLikelihood22):
         gates=None,
         data_times="arrival",
         gate_aliased_merger=True,
+        solver=None,
     ):
         # Each mode once, since its (l, -m) is added in the likelihood
         self.modes_to_activate = list(dict.fromkeys((l, abs(m)) for l, m in modes_to_activate))
@@ -102,6 +103,7 @@ class RelativeBinningLikelihoodHM(RelativeBinningLikelihood22):
             gates=gates,
             data_times=data_times,
             gate_aliased_merger=gate_aliased_merger,
+            solver=solver,
         )
 
     # The polarizations with all the modes are those of the exact likelihood

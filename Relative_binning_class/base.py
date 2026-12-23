@@ -6,7 +6,8 @@ Shared base class for all time-domain likelihood implementations.
 Provides:
 - Gohberg-Semencul C^{-1} v computation (Inner_product_C_inv_vector), see GS_product.py
 - weighted_inner_product
-- C_inv_times / inner_product of one detector, which leave out the samples inside gates, see Gating.py
+- C_inv_times / inner_product of one detector, which leave out the samples inside gates, see Gating.py, and use the
+  covariance solver of the detector if it has one
 - a gate where the waveform of a light binary is aliased, see Aliasing.py
 - injection_parameters / Data_list properties
 - noise_log_likelihood / log_likelihood
@@ -17,7 +18,7 @@ import numpy as np
 
 from Aliasing import get_aliased_interval
 from GS_product import GohbergSemenculProduct, GohbergSemenculProductCache
-from Gating import GatedInverseCovariance, get_gated_slices
+from Gating import GatedInverseCovariance, SolverProduct, get_gated_slices
 
 
 class TimeDomainLikelihoodBase(bilby.Likelihood):
@@ -31,6 +32,7 @@ class TimeDomainLikelihoodBase(bilby.Likelihood):
         super().__init__(*args, **kwargs)
         # Keeps the FFTs of x and y of each detector
         self.gs_products = GohbergSemenculProductCache()
+        self.solver_products = {}
         self.gated_covariance = {}
 
     # ------------------------------------------------------------------
@@ -57,6 +59,22 @@ class TimeDomainLikelihoodBase(bilby.Likelihood):
     # Inner products of one detector, without the samples inside its gates
     # ------------------------------------------------------------------
 
+    def set_solver(self, solver):
+        """
+        Set the covariance solver of each detector whose noise is not described by x and y. Call it before set_gates.
+
+        Parameters
+        ----------
+        solver : dict or None
+            Mapping detector name -> object with a method apply_C_inv(v) that returns C^-1 v, such as those of
+            ACF_noise_and_covariance_matrix_data/covariance_solver.py. The other detectors use x and y.
+        """
+        self.solver = dict(solver or {})
+        unknown = set(self.solver) - set(self.Detectors_list)
+        if unknown:
+            raise ValueError(f"Solvers for detectors that are not in Detectors_list: {sorted(unknown)}")
+        self.solver_products = {k: SolverProduct(s, len(self.time)) for k, s in self.solver.items()}
+
     def set_gates(self, gates, gate_aliased_merger=False):
         """
         Set up the inverse covariance of each detector that has gates. Call it before any inner product is computed.
@@ -77,7 +95,8 @@ class TimeDomainLikelihoodBase(bilby.Likelihood):
             self.gates[k] = self.gates.get(k, []) + [gate]
         self.gated_covariance = {
             k: GatedInverseCovariance(
-                GohbergSemenculProduct(self.x[k], self.y[k]), get_gated_slices(self.time, g)
+                self.solver_products[k] if k in self.solver_products else GohbergSemenculProduct(self.x[k], self.y[k]),
+                get_gated_slices(self.time, g),
             )
             for k, g in self.gates.items()
         }
@@ -117,12 +136,16 @@ class TimeDomainLikelihoodBase(bilby.Likelihood):
         """C^{-1} v for the noise of a detector, given by its name. Samples inside its gates are left out."""
         if detector in self.gated_covariance:
             return self.gated_covariance[detector].C_inv_times(v)
+        if detector in self.solver_products:
+            return self.solver_products[detector].C_inv_times(v)
         return self.Inner_product_C_inv_vector(self.x[detector], self.y[detector], v)
 
     def inner_product(self, detector, h1, h2):
         """(h1, C^{-1} h2) for the noise of a detector, given by its name. Samples inside its gates are left out."""
         if detector in self.gated_covariance:
             return self.gated_covariance[detector].inner_product(h1, h2)
+        if detector in self.solver_products:
+            return self.solver_products[detector].inner_product(h1, h2)
         return self.weighted_inner_product(self.x[detector], self.y[detector], h1, h2)
 
     # ------------------------------------------------------------------

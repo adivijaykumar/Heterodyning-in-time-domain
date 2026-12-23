@@ -17,6 +17,9 @@ across the short stretch between two gates is treated correctly.
 Q is applied with the Gohberg-Semencul vectors x and y (GS_product.py), so nothing of size N x N or N x N_g is stored,
 with N_g the number of gated samples. The cost of C_g^-1 v is two products with Q, and that of the set-up is one product
 for each gate plus a Cholesky factorization of the N_g x N_g matrix Q_GG.
+
+The formula holds for any covariance matrix. For noise that is not stationary, Q comes from a covariance solver
+(SolverProduct), and the set-up needs one product for each gated sample.
 """
 import numpy as np
 from scipy.linalg import cho_factor, cho_solve
@@ -73,9 +76,11 @@ def get_block_of_inverse(product, slices):
 
     Parameters
     ----------
-    product : GohbergSemenculProduct
+    product : GohbergSemenculProduct or SolverProduct
     slices : list of slices
     """
+    if isinstance(product, SolverProduct):
+        return product.get_block_of_inverse(slices)
     x, N = np.asarray(product.x, dtype=float), product.N
     offsets = np.concatenate(([0], np.cumsum([s.stop - s.start for s in slices])))
     Q_GG = np.empty((offsets[-1], offsets[-1]))
@@ -102,13 +107,50 @@ def get_block_of_inverse(product, slices):
     return (Q_GG + Q_GG.T) / 2
 
 
+class SolverProduct:
+    """
+    Products with the inverse covariance from a covariance solver. It has the methods of GohbergSemenculProduct.
+
+    Parameters
+    ----------
+    solver : object with a method apply_C_inv(v)
+        Such as those of ACF_noise_and_covariance_matrix_data/covariance_solver.py. v has shape (N,) or (N, K), and is
+        real or complex.
+    N : int
+        Number of samples.
+    """
+
+    def __init__(self, solver, N):
+        self.solver = solver
+        self.N = N
+
+    def C_inv_times(self, v):
+        """C^-1 v for a real or complex v, of shape (N,) or (N, K)."""
+        return self.solver.apply_C_inv(np.asarray(v))
+
+    def inner_product(self, h1, h2):
+        """h1^T C^-1 h2"""
+        return np.dot(h1, self.C_inv_times(h2))
+
+    def get_block_of_inverse(self, slices, chunk_size=64):
+        """The rows and columns of C^-1 inside the gates, from its products with unit vectors."""
+        gated = np.concatenate([np.arange(s.start, s.stop) for s in slices])
+        block = np.empty((len(gated), len(gated)))
+        for i in range(0, len(gated), chunk_size):
+            columns = gated[i : i + chunk_size]
+            unit_vectors = np.zeros((self.N, len(columns)))
+            unit_vectors[columns, np.arange(len(columns))] = 1
+            block[:, i : i + chunk_size] = self.C_inv_times(unit_vectors)[gated]
+        return (block + block.T) / 2
+
+
 class GatedInverseCovariance:
     """
     Products with the inverse covariance of the samples outside the gates. It has the methods of GohbergSemenculProduct.
 
     Parameters
     ----------
-    product : GohbergSemenculProduct
+    product : GohbergSemenculProduct or SolverProduct
         Products with the inverse covariance Q of all the samples.
     slices : list of slices
         Samples inside each gate, from get_gated_slices.

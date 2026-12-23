@@ -60,6 +60,9 @@ class RelativeBinningLikelihood22(TimeDomainLikelihoodBase):
         detector, so the data of the detectors start at different times. With 'common', as for real data, it is the same
         in all detectors and is measured from the time in `injection_parameters` at the geocentre or in H1 (see `frame`).
         `injection_parameters` is then only a reference for the times of the data and the bins.
+    solver : dict or None
+        Mapping detector name -> covariance solver, for noise that is not stationary. See
+        ACF_noise_and_covariance_matrix_data/covariance_solver.py. A detector with a solver does not use its x and y.
     """
 
     def __init__(
@@ -89,6 +92,7 @@ class RelativeBinningLikelihood22(TimeDomainLikelihoodBase):
         gates=None,
         data_times="arrival",
         gate_aliased_merger=True,
+        solver=None,
     ):
         super().__init__()
         if frame not in ("geocent", "H1"):
@@ -120,6 +124,7 @@ class RelativeBinningLikelihood22(TimeDomainLikelihoodBase):
         self._Data_list = Data_list if Data_list else {}
 
         self._set_data_times(data_times)
+        self.set_solver(solver)
         self.set_gates(gates, gate_aliased_merger)
         self.compute_SNR_TD_and_waveform_data()
         self.setup_bins_per_detector()
@@ -525,6 +530,7 @@ class Set_Fiducial_parameters(ExactLikelihoodTimeDomain):
         gates=None,
         data_times="arrival",
         gate_aliased_merger=True,
+        solver=None,
     ):
         super().__init__(
             time,
@@ -542,6 +548,7 @@ class Set_Fiducial_parameters(ExactLikelihoodTimeDomain):
             gates,
             data_times,
             gate_aliased_merger,
+            solver,
         )
         self.fiducial_parameters = fiducial_parameters.copy()
         self.priors = priors.copy()
