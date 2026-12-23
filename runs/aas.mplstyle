@@ -1,0 +1,57 @@
+# AAS journals (ApJ / AJ / ApJL / ApJS) figure style. Use: plt.style.use("runs/aas.mplstyle")
+# Sizes: single column 3.5 in wide, two-column (full text width) 7.1 in.
+# Text and maths typeset by LaTeX (usetex) in Latin Modern / Computer Modern; needs a TeX
+# install (TeX Live). Every label is LaTeX source: escape % as \% and text-mode _ as \_.
+# The preamble maps the Unicode symbols our labels use; add any new one there.
+text.usetex: True
+text.latex.preamble: \usepackage[T1]{fontenc}\usepackage{lmodern}\usepackage{amsmath}\usepackage{newunicodechar}\newunicodechar{≥}{\ensuremath{\geq}}\newunicodechar{≤}{\ensuremath{\leq}}\newunicodechar{×}{\ensuremath{\times}}\newunicodechar{→}{\ensuremath{\rightarrow}}\newunicodechar{−}{\ensuremath{-}}\newunicodechar{σ}{\ensuremath{\sigma}}\newunicodechar{ψ}{\ensuremath{\psi}}\newunicodechar{Δ}{\ensuremath{\Delta}}\newunicodechar{β}{\ensuremath{\beta}}\newunicodechar{ϖ}{\ensuremath{\varpi}}\newunicodechar{☉}{\ensuremath{\odot}}
+font.family: serif
+font.serif: Computer Modern Roman
+font.size: 9
+axes.labelsize: 9
+axes.titlesize: 9
+legend.fontsize: 7.5
+xtick.labelsize: 8
+ytick.labelsize: 8
+
+figure.figsize: 3.5, 2.8
+figure.dpi: 150
+# constrained layout: spaces panels, colorbars and figure legends (tight_layout can't do the latter two)
+figure.constrained_layout.use: True
+figure.constrained_layout.w_pad: 0.02
+figure.constrained_layout.h_pad: 0.02
+figure.constrained_layout.wspace: 0.0
+figure.constrained_layout.hspace: 0.0
+savefig.dpi: 300
+savefig.bbox: tight
+savefig.pad_inches: 0.02
+savefig.format: jpg  # quick looks; pass format="pdf" (or a .pdf name) for production
+pdf.fonttype: 42
+
+axes.linewidth: 0.6
+axes.grid: False
+axes.spines.top: True
+axes.spines.right: True
+lines.linewidth: 1.0
+lines.markersize: 3.5
+errorbar.capsize: 0
+patch.linewidth: 0.6
+
+xtick.direction: in
+ytick.direction: in
+xtick.top: True
+ytick.right: True
+xtick.minor.visible: True
+ytick.minor.visible: True
+xtick.major.size: 3.5
+ytick.major.size: 3.5
+xtick.minor.size: 1.8
+ytick.minor.size: 1.8
+xtick.major.width: 0.6
+ytick.major.width: 0.6
+xtick.minor.width: 0.5
+ytick.minor.width: 0.5
+
+legend.frameon: False
+legend.handlelength: 1.6
+legend.borderaxespad: 0.4
