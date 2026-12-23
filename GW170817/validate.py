@@ -3,7 +3,7 @@
 """
 Checks of the gated likelihood on the real configuration (three detectors, 128 s at 4096 Hz):
 
-1. relative against exact ln L, at samples of the posterior and at points further away (needs run_pe.py gated)
+1. relative against exact ln L, at samples of the posterior and at points further away (needs importance.py or run_pe.py gated)
 2. ln L does not change if the samples inside the gate are replaced
 3. SNR in each detector, and the squared SNR lost to gates of several widths
 4. residual of the maximum-likelihood signal: chi^2 of the kept samples, and by frequency band
@@ -50,7 +50,8 @@ def accuracy(f_max=400.0, number=60):
     exact, relative = (A.get_likelihood(kind, data, GATE, f_max=f_max) for kind in ("exact", "relative"))
     rng = np.random.default_rng(0)
     name = "gated" if f_max == 400 else f"gated_{f_max:g}Hz"
-    samples = np.load(HERE / "runs" / name / "samples.npz")
+    path = HERE / "runs" / f"{name}_is" / "samples.npz"
+    samples = np.load(path if path.exists() else HERE / "runs" / name / "samples.npz")
     keys = [k for k in WIDTHS if k in samples]
     posterior = np.array([samples[k] for k in keys]).T
     points = [(1, dict(A.FIDUCIAL))]

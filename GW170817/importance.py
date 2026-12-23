@@ -13,8 +13,8 @@ proposal covers, so it does not replace nested sampling in the search for other 
 import sys
 import time as clock
 from pathlib import Path
+import analysis as A  # sets the number of threads, so it comes before numpy
 import numpy as np
-import analysis as A
 import run_pe
 from marginalized import MarginalizedLikelihood, ShiftedLikelihood
 from scipy.special import gammaln, logsumexp
@@ -115,6 +115,8 @@ def run(name, start, number=12000, target=4000, rounds=12):
         while 1 / np.sum((w ** power / np.sum(w ** power)) ** 2) < 200:
             power *= 0.7
         centers = x[rng.choice(number, 1500, p=w ** power / np.sum(w ** power))]
+    if not kept:
+        raise RuntimeError(f"{name}: no proposal covers the posterior, which is far from that of {start} or has a different shape")
     share = np.array([k[2] for k in kept]) / sum(k[2] for k in kept)
     x, w = np.concatenate([k[0] for k in kept]), np.concatenate([a * k[1] for a, k in zip(share, kept)])
     effective, ln_evidence = 1 / np.sum(w ** 2), share @ [k[3] for k in kept]

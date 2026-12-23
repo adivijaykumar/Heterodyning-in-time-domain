@@ -9,8 +9,8 @@ import os
 import pickle
 import sys
 from pathlib import Path
+import analysis as A  # sets the number of threads, so it comes before numpy
 import numpy as np
-import analysis as A
 import noise
 from marginalized import MarginalizedLikelihood, ShiftedLikelihood
 
@@ -38,7 +38,8 @@ RUNS = {
     "gate_0.25": dict(gates=L1(A.glitch_gate(0.25))),
     "gate_0.50": dict(gates=L1(A.glitch_gate(0.50))),
     "gated_1600Hz": dict(gates=L1(A.glitch_gate()), f_max=1600.0),
-    # Zeros in the gate, with the covariance of data without a gate
+    # Zeros in the gate, with the covariance of data without a gate. This has no useful posterior: the released strain rings
+    # at 8 Hz around the glitch, and the steps at the edges of the gate dominate ln L
     "zeroed": dict(zero=A.glitch_gate()),
     # Data from which the LVC subtracted the glitch. "subtracted" uses it only within 2 s of the glitch, and R1 elsewhere
     "subtracted": dict(release="R1_subtracted"),

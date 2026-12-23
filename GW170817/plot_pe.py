@@ -88,13 +88,16 @@ def corner_plot(name, sets, keys=KEYS, ranges=RANGES, truths=None, width=7.1, le
     """sets: list of (samples, weights, color, line style, label). The first one is filled."""
     import corner
 
+    # Show the chirp mass as 10^4 (M / M_sun - 1.197), since the tick labels are too long otherwise
+    scaled = lambda k, x: 1e4 * (np.asarray(x) - 1.197) if k == "chirp_mass" else np.asarray(x)
+    labels = dict(LABELS, chirp_mass=r"$10^4(\mathcal{M}/M_\odot-1.197)$")
     fig = plt.figure(figsize=(width, width), layout="none")
     for i, (s, w, color, style, label) in enumerate(sets):
         corner.corner(
-            np.array([s[k] for k in keys]).T, weights=w, fig=fig, color=color, bins=30, smooth=1.3, levels=(0.5, 0.9), plot_datapoints=False,
-            plot_density=False, fill_contours=i == 0, no_fill_contours=i > 0, range=[ranges[k] for k in keys], labels=[LABELS[k] for k in keys], max_n_ticks=4,
+            np.array([scaled(k, s[k]) for k in keys]).T, weights=w, fig=fig, color=color, bins=30, smooth=1.3, levels=(0.5, 0.9), plot_datapoints=False,
+            plot_density=False, fill_contours=i == 0, no_fill_contours=i > 0, range=[tuple(scaled(k, ranges[k])) for k in keys], labels=[labels[k] for k in keys], max_n_ticks=4,
             hist_kwargs=dict(density=True, ls=style, lw=1), contour_kwargs=dict(linestyles=style, linewidths=1),
-            truths=[truths[k] for k in keys] if truths and i == 0 else None, truth_color=INK, labelpad=0.12,
+            truths=[float(scaled(k, truths[k])) for k in keys] if truths and i == 0 else None, truth_color=INK, labelpad=0.12,
         )
     axes = np.array(fig.axes).reshape(len(keys), len(keys))
     # Each call of corner scales the histograms to its own samples
@@ -143,11 +146,13 @@ def runs():
     names = [
         ("gated", r"gate $\pm0.15\,\mathrm{s}$"), ("gate_0.10", r"gate $\pm0.10\,\mathrm{s}$"), ("gate_0.25", r"gate $\pm0.25\,\mathrm{s}$"), ("gate_0.50", r"gate $\pm0.50\,\mathrm{s}$"),
         ("several", r"6 more glitches, gated"), ("many", r"24 more glitches, gated"), ("subtracted", r"glitch subtracted"), ("cleaned", r"2017 release"), ("cleaned_gated", r"2017 release, gated"),
-        ("zeroed", r"glitch set to zero"), ("gated_1600Hz", r"gated, to $1600\,\mathrm{Hz}$"), ("cleaned_1600Hz", r"2017 release, to $1600\,\mathrm{Hz}$"),
+        ("gated_1600Hz", r"gated, to $1600\,\mathrm{Hz}$"), ("cleaned_1600Hz", r"2017 release, to $1600\,\mathrm{Hz}$"),
     ]
     rows = [(label, load(name)) for name, label in names]
     rows = [(label, s) for label, s in rows if s is not None] + [(r"LVC, with tides", load_lvc())]
     keys = KEYS
+    for _, s in rows:
+        s["chirp_mass"] = 1e4 * (s["chirp_mass"] - 1.197)
     fig, axes = plt.subplots(1, len(keys), figsize=(7.1, 3.2), sharey=True, layout="constrained")
     for ax, k, letter in zip(axes, keys, "abcde"):
         for i, (label, s) in enumerate(rows):
@@ -156,12 +161,10 @@ def runs():
             ax.plot([low, high], [-i, -i], color=color, lw=1)
             ax.plot(middle, -i, "o", ms=3, color=color)
         ax.axvline(quantiles(rows[0][1][k])[1], color=BLUE, lw=0.5, ls=":")
-        ax.set_xlabel(LABELS[k])
+        ax.set_xlabel(r"$10^4(\mathcal{M}/M_\odot-1.197)$" if k == "chirp_mass" else LABELS[k])
         ax.set_title(f"({letter})", loc="left", fontsize=8)
-        ax.tick_params(axis="x", labelsize=6)
     axes[0].set_yticks(-np.arange(len(rows)), [label for label, _ in rows])
     axes[0].minorticks_off()
-    axes[0].ticklabel_format(axis="x", useOffset=False)
     fig.savefig(HERE / "plots" / f"runs.{EXT}")
     print(HERE / "plots" / f"runs.{EXT}")
 

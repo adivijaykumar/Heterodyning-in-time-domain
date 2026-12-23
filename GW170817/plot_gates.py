@@ -101,6 +101,8 @@ def cost():
         s = r[r[:, 1] == number]
         b.semilogx(1e3 * s[:, 0], s[:, 2], style, marker="o", ms=3, color=color, label=rf"${number}$ gate" + ("s" if number > 1 else ""))
     b.set(xlabel=r"width of each gate [ms]", ylabel=r"error of $\ln A$ / optimal")
+    b.set_xticks(widths := 1e3 * np.unique(r[:, 0]), [f"${w:.0f}$" for w in widths])
+    b.minorticks_off()
     b.legend()
     save(fig, "gates_cost")
 
